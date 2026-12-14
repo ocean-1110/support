@@ -60,6 +60,7 @@ export function buildPanel(root, handlers) {
         <select data-theme title="Theme">
           ${THEMES.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')}
         </select>
+        <button class="share" data-share type="button">Hidden</button>
         <button class="icon" data-guide title="Guide — install, setup and how to use">?</button>
         <button class="icon" data-settings title="Setup">&#9881;</button>
         <button class="icon" data-hide title="Hide (${HIDE_KEY})">&#8211;</button>
@@ -151,6 +152,14 @@ export function buildPanel(root, handlers) {
 
   // ---- header actions
   el.start.onclick = () => handlers.onToggleSession();
+  const shareBtn = $('[data-share]');
+  if (window.copilot?.platform === 'linux') {
+    shareBtn.disabled = true;
+    shareBtn.textContent = 'Visible';
+    shareBtn.title = 'Linux cannot hide this window from a screen share. The other side always sees it.';
+  } else {
+    shareBtn.onclick = () => handlers.onToggleScreenShare();
+  }
   $('[data-settings]').onclick = () => handlers.onOpenSettings();
   $('[data-guide]').onclick = () => handlers.onOpenGuide();
   $('[data-hide]').onclick = () => handlers.onHide();
@@ -354,6 +363,17 @@ export function buildPanel(root, handlers) {
   return {
     setAudioState(s) { el.audio.className = `dot audio ${s || 'off'}`; },
     setRunning(on) { el.start.textContent = on ? 'Stop' : 'Start'; el.start.classList.toggle('stop', on); },
+    // Share button: whether this window, and the screen share around it, is
+    // visible to the other side. Linux cannot hide the window, so the button
+    // stays on "Visible" and is disabled.
+    setScreenShare(visible) {
+      if (window.copilot?.platform === 'linux') return;
+      shareBtn.classList.toggle('on', Boolean(visible));
+      shareBtn.textContent = visible ? 'Visible' : 'Hidden';
+      shareBtn.title = visible
+        ? 'Visible in screen sharing — the other side can see this window. Click to hide it from the share again.'
+        : 'Hidden from screen sharing — the other side may not see the shared screen. Click so they can see it.';
+    },
     setWarning(msg) {
       const changed = (msg || '') !== status.warning;
       status.warning = msg || '';

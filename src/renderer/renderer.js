@@ -45,6 +45,7 @@ async function toggleSession() {
 
 const ui = buildPanel(document.getElementById('root'), {
   onToggleSession: toggleSession,
+  onToggleScreenShare: () => save({ showInScreenShare: !settings.showInScreenShare }),
   onOpenSettings: () => api.openSettings(),
   onOpenGuide: () => api.openSettings('guide'),
   onHide: () => api.hidePanel(),
@@ -393,6 +394,7 @@ function applySettings(s) {
   ui.setStyle(s.answerStyle);
   ui.setFont(s.answerFontSize);
   ui.setCodeShare(s.codeShare);
+  ui.setScreenShare(Boolean(s.showInScreenShare));
   pushAiConfig(s);
   api.setPanelOpacity(s.panelOpacity);
   audio.setAutoAnswer(s.autoAnswer);

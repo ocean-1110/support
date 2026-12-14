@@ -16,10 +16,12 @@
 //    source that mirrors the default output (pactl module-remap-source) and
 //    the renderer captures that; it is unloaded when the session stops.
 //
-// Both windows enable content protection (BrowserWindow.setContentProtection),
+// Both windows start with content protection (BrowserWindow.setContentProtection),
 // so they are excluded from screen captures / screen sharing (Windows:
 // WDA_EXCLUDEFROMCAPTURE, macOS: NSWindowSharingNone) while staying visible
-// on the local display.
+// on the local display. The panel's Share button turns that off so the other
+// side of a call can see the shared screen, including these windows. Linux
+// window managers have no equivalent, so the windows stay in the share there.
 
 const { app, BrowserWindow, ipcMain, globalShortcut, desktopCapturer, session, Tray, Menu, shell, systemPreferences, screen, dialog } = require('electron');
 const { execFile } = require('child_process');
@@ -129,9 +131,7 @@ function createPanel() {
     }
   });
 
-  // Hide from screen capture / screen sharing (still visible locally).
-  // Windows and macOS only — Linux window managers have no equivalent.
-  if (!isLinux) panel.setContentProtection(true);
+  applyContentProtection();
 
   // Float above full-screen meeting windows.
   panel.setAlwaysOnTop(true, 'screen-saver');
@@ -204,7 +204,7 @@ function createSettingsWindow(tab) {
     }
   });
   settingsWin.once('ready-to-show', () => { if (settingsWin && !settingsWin.isDestroyed()) settingsWin.show(); });
-  if (!isLinux) settingsWin.setContentProtection(true);
+  applyContentProtection();
   settingsWin.setAlwaysOnTop(true, 'screen-saver');
   settingsWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // Help links (e.g. BlackHole on macOS) open in the system browser.
@@ -278,6 +278,20 @@ function installAppMenu() {
   );
 }
 
+// Content protection hides both windows from screen capture (Windows, macOS).
+// Off means the windows, and a share they were blanking, are visible to the
+// other side. Read from settings so a choice survives a restart.
+function shareVisible() {
+  return Boolean(settings.get().showInScreenShare);
+}
+
+function applyContentProtection() {
+  if (isLinux) return;
+  const hide = !shareVisible();
+  if (panel && !panel.isDestroyed()) panel.setContentProtection(hide);
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.setContentProtection(hide);
+}
+
 function createTray() {
   // A tiny glyph; the menu is the point. macOS gets a template image (black +
   // alpha, auto-inverted for the menu bar), other platforms a coloured one.
@@ -286,15 +300,32 @@ function createTray() {
   } catch {
     return; // no icon asset — tray is optional
   }
-  const menu = Menu.buildFromTemplate([
+  tray.setToolTip('Interview Copilot');
+  refreshTrayMenu();
+}
+
+function refreshTrayMenu() {
+  if (!tray) return;
+  const items = [
     { label: `Show / hide panel  (${keyLabel(SHORTCUTS.toggle)})`, click: togglePanel },
     { label: 'Setup (resume, keys, model)…', click: () => createSettingsWindow() },
-    { label: 'Guide (install, setup, use)…', click: () => createSettingsWindow('guide') },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() }
-  ]);
-  tray.setToolTip('Interview Copilot');
-  tray.setContextMenu(menu);
+    { label: 'Guide (install, setup, use)…', click: () => createSettingsWindow('guide') }
+  ];
+  if (!isLinux) {
+    items.push({
+      label: 'Show in screen share',
+      type: 'checkbox',
+      checked: shareVisible(),
+      click: (item) => {
+        settings.set({ showInScreenShare: Boolean(item.checked) });
+        applyContentProtection();
+        broadcastSettings();
+        refreshTrayMenu();
+      }
+    });
+  }
+  items.push({ type: 'separator' }, { label: 'Quit', click: () => app.quit() });
+  tray.setContextMenu(Menu.buildFromTemplate(items));
 }
 
 // ------------------------------------------------------- profiles + settings
@@ -342,6 +373,11 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if (Object.keys(profilePatch).length && activeProfileId()) db.updateProfile(activeProfileId(), profilePatch);
   if (Object.keys(rest).length) settings.set(rest);
   if (rest.proxyUrl !== undefined) proxy.applyProxy(session.defaultSession, rest.proxyUrl).catch(() => {});
+  if (rest.showInScreenShare !== undefined) {
+    settings.set({ showInScreenShare: Boolean(rest.showInScreenShare) });
+    applyContentProtection();
+    refreshTrayMenu();
+  }
   // Push the change to whichever window did not originate it.
   return broadcastSettings();
 });
@@ -453,10 +489,11 @@ ipcMain.handle('report:export-pdf', async (_e, { html, suggestedName }) => {
   }
 });
 
-// Screenshot of the display the panel sits on, to attach to a question. The
-// panel and the setup window are content-protected, so on Windows / macOS
-// they do not appear in the shot; Linux has no such protection, so the panel
-// is hidden for the capture there.
+// Screenshot of the display the panel sits on, to attach to a question. With
+// content protection on, the panel and the setup window do not appear in the
+// shot (Windows / macOS). When the user has turned sharing on, protection is
+// raised just for the capture so Snap still leaves these windows out of it.
+// Linux has no such protection, so the panel is hidden for the capture there.
 const SHOT_MAX_EDGE = 2000;
 ipcMain.handle('screen:capture', async () => {
   if (isMac && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
@@ -466,7 +503,14 @@ ipcMain.handle('screen:capture', async () => {
   const display = alive ? screen.getDisplayMatching(panel.getBounds()) : screen.getPrimaryDisplay();
   const scale = display.scaleFactor || 1;
   const hidePanel = isLinux && alive && panel.isVisible();
+  // Sharing is on: the windows are capturable, so shield them for this shot.
+  const shield = !isLinux && shareVisible();
   if (hidePanel) { panel.hide(); await new Promise((r) => setTimeout(r, 250)); }
+  if (shield) {
+    if (alive) panel.setContentProtection(true);
+    if (settingsWin && !settingsWin.isDestroyed()) settingsWin.setContentProtection(true);
+    await new Promise((r) => setTimeout(r, 150));
+  }
   try {
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
@@ -482,6 +526,7 @@ ipcMain.handle('screen:capture', async () => {
     const size = image.getSize();
     return { mime: 'image/png', data: image.toPNG().toString('base64'), width: size.width, height: size.height };
   } finally {
+    if (shield) applyContentProtection();
     if (hidePanel) panel.show();
   }
 });

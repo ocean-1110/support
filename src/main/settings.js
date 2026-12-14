@@ -33,6 +33,10 @@ const DEFAULTS = {
   autoAnswer: false,
   answerFontSize: 15,
   panelOpacity: 0.96,
+  // false: the panel and Setup are left out of screen captures / screen sharing
+  // (Windows, macOS). true: the Share button has made them visible to the
+  // other side of a call. Linux always shows them.
+  showInScreenShare: false,
   // Colour theme id (see shared/constants.js THEMES)
   theme: 'dark',
   // UI font id (see shared/constants.js FONTS) and an optional installed font name

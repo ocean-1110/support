@@ -172,8 +172,9 @@
       </fieldset>
 
       <div class="note">
-        Keys are stored in plain text in this machine's app data. The panel is a normal on-screen window and
-        is visible if you share your screen. Transcribing a call may require the other participants' consent
+        Keys are stored in plain text in this machine's app data. On Windows and macOS the panel starts hidden
+        from a screen share; the <b>Hidden</b> / <b>Visible</b> button in the panel header lets the other side
+        see the shared screen, including this window. Transcribing a call may require the other participants' consent
         where you are.
       </div>
     </section>
@@ -287,6 +288,8 @@
             <span data-os="linux">If you change the output device mid-call, press Stop and then Start.</span>
           </li>
           <li>In the panel, pick the <b>profile</b> and press <b>Start</b>. The bar above the transcript shows what the app listens to, for example <i>Interviewer · <span data-os="mac">Mac system audio output (MacBook Pro Speakers)</span><span data-os="win">System audio</span><span data-os="linux">InterviewCopilotMonitor</span></i>.</li>
+          <li data-os="win">The panel starts <b>Hidden</b> from a screen share. If the other side cannot see the shared screen, click <b>Hidden</b> so it reads <b>Visible</b>. Click again to hide this window from the share.</li>
+          <li data-os="mac">The panel starts <b>Hidden</b> from a screen share. If the other side cannot see the shared screen, click <b>Hidden</b> so it reads <b>Visible</b>. Click again to hide this window from the share.</li>
           <li>The dot in the top-left corner shows the audio link:
             <ul>
               <li><span class="dot-demo ok"></span> Green: connected.</li>
